@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Songlist Analytics Dashboard (Public)</title>
+  <script src="/plotly.min.js"></script>
+  <style>
+    :root { --bg:#f4f6fb; --card:#fff; --border:#e2e8f0; --text:#1e293b; --muted:#64748b; --primary:#3b82f6; --primary-dark:#1d4ed8; --green:#16a34a; --red:#dc2626; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI","Microsoft JhengHei",system-ui,sans-serif; background:var(--bg); color:var(--text); }
+    header { background:linear-gradient(135deg,#0f172a,#1e3a8a); color:#fff; padding:12px 24px; display:flex; align-items:center; justify-content:space-between; box-shadow:0 2px 10px rgba(0,0,0,0.12); position:sticky; top:0; z-index:200; }
+    header h1 { margin:0; font-size:1.2rem; }
+    header .sub { font-size:0.78rem; opacity:0.85; }
+    .hdr-right { display:flex; align-items:center; gap:12px; }
+    .btn-refresh { background:#10b981; color:#fff; border:none; padding:8px 14px; border-radius:6px; font-weight:700; cursor:pointer; font-size:0.85rem; }
+    .btn-refresh:hover { background:#059669; }
+    nav.tabs { display:flex; gap:6px; background:#e2e8f0; padding:8px 24px 0; border-bottom:2px solid #cbd5e1; flex-wrap:wrap; }
+    nav.tabs button { border:none; background:transparent; padding:10px 16px; font-size:0.92rem; font-weight:600; color:#475569; cursor:pointer; border-radius:8px 8px 0 0; }
+    nav.tabs button.active { background:var(--bg); color:var(--primary-dark); border-top:3px solid var(--primary); }
+    .container { max-width:1540px; margin:0 auto; padding:16px 24px 48px; }
+    .tab-pane { display:none; }
+    .tab-pane.active { display:block; }
+    .filter-bar { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:16px; display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; box-shadow:0 1px 3px rgba(0,0,0,0.04); }
+    .filter-group { display:flex; flex-direction:column; gap:4px; min-width:140px; flex:1; position:relative; }
+    .filter-group label { font-size:0.73rem; font-weight:700; color:var(--muted); text-transform:uppercase; }
+    .filter-group select, .filter-group input { padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:0.84rem; background:#fff; }
+    .ms-btn { padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:0.84rem; background:#fff; cursor:pointer; text-align:left; display:flex; justify-content:space-between; align-items:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .ms-menu { display:none; position:absolute; top:100%; left:0; right:0; min-width:215px; max-height:280px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,0.14); z-index:300; padding:8px; flex-direction:column; gap:6px; }
+    .ms-menu.open { display:flex; }
+    .ms-search { padding:5px 7px; border:1px solid #cbd5e1; border-radius:4px; font-size:0.8rem; width:100%; }
+    .ms-list { overflow-y:auto; max-height:190px; display:flex; flex-direction:column; gap:3px; font-size:0.81rem; }
+    .ms-list label { display:flex; align-items:center; gap:6px; font-weight:400; color:#1e293b; text-transform:none; cursor:pointer; padding:2px 4px; border-radius:4px; }
+    .ms-list label:hover { background:#f1f5f9; }
+    .ms-actions { display:flex; justify-content:space-between; gap:6px; border-top:1px solid #e2e8f0; padding-top:6px; }
+    .ms-actions button { flex:1; padding:4px; font-size:0.75rem; border:1px solid #cbd5e1; background:#f8fafc; border-radius:4px; cursor:pointer; }
+    .grid-2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-bottom:16px; }
+    .grid-3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin-bottom:16px; }
+    .grid-4 { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; margin-bottom:16px; }
+    @media (max-width:1100px) { .grid-3,.grid-4 { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media (max-width:780px) { .grid-2,.grid-3,.grid-4 { grid-template-columns:1fr; } }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px 16px; box-shadow:0 1px 3px rgba(0,0,0,0.04); margin-bottom:16px; }
+    .card h3 { margin:0 0 10px; font-size:1rem; color:#0f172a; border-left:4px solid var(--primary); padding-left:8px; }
+    .kpi-card { text-align:center; padding:16px 10px; }
+    .kpi-val { font-size:2rem; font-weight:800; color:var(--primary-dark); }
+    .kpi-lbl { font-size:0.82rem; color:var(--muted); font-weight:600; margin-top:4px; }
+    .table-wrap { max-height:400px; overflow:auto; border:1px solid var(--border); border-radius:6px; }
+    table { width:100%; border-collapse:collapse; font-size:0.81rem; }
+    th,td { padding:7px 9px; border-bottom:1px solid #f1f5f9; text-align:left; white-space:nowrap; }
+    th { background:#f8fafc; position:sticky; top:0; font-weight:700; color:#334155; z-index:2; border-bottom:2px solid #e2e8f0; }
+    tr:hover td { background:#f8fafc; }
+    .up { color:var(--green); font-weight:700; }
+    .down { color:var(--red); font-weight:700; }
+    .changed-red { color:var(--red); font-weight:700; }
+    .new-badge { background:#dbeafe; color:#1e40af; padding:1px 6px; border-radius:4px; font-size:0.72rem; font-weight:700; }
+    .subtabs { display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
+    .subtabs button { border:1px solid #cbd5e1; background:#fff; padding:6px 12px; border-radius:6px; cursor:pointer; font-size:0.83rem; font-weight:600; }
+    .subtabs button.active { background:var(--primary); color:#fff; border-color:var(--primary); }
+    .chart-box { width:100%; min-height:360px; }
+    .toast { position:fixed; bottom:20px; right:20px; background:#0f172a; color:#fff; padding:12px 18px; border-radius:8px; display:none; z-index:999; box-shadow:0 4px 12px rgba(0,0,0,0.2); }
+    .dl-btn { float:right; font-size:0.74rem; font-weight:600; padding:2px 8px; border:1px solid #cbd5e1; border-radius:5px; background:#f8fafc; color:#1e293b; cursor:pointer; margin-left:6px; }
+    .dl-btn:hover { background:#e2e8f0; border-color:#94a3b8; }
+    .dl-btn-primary { background:#2563eb; color:#fff; border-color:#1d4ed8; }
+    .dl-btn-primary:hover { background:#1d4ed8; }
+    .blue-col { background:#dbeafe !important; color:#1e3a8a; }
+    th.blue-col { background:#bfdbfe !important; color:#1e3a8a; }
+    .stage-bar { display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap; }
+    .stage-pill { flex:1; min-width:210px; padding:12px 16px; border:2px solid #cbd5e1; border-radius:10px; background:#fff; cursor:pointer; font-weight:700; color:#475569; text-align:left; transition:0.15s; }
+    .stage-pill.active { border-color:#2563eb; background:#eff6ff; color:#1d4ed8; }
+    .stage-pill small { display:block; font-weight:400; font-size:0.76rem; color:#64748b; margin-top:3px; }
+    .dim-pills { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+    .dim-pill { padding:6px 10px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; cursor:pointer; font-size:0.8rem; font-weight:600; color:#334155; }
+    .dim-pill.active { background:#1d4ed8; color:#fff; border-color:#1d4ed8; }
+    .badge-chg { background:#fef3c7; color:#92400e; padding:1px 6px; border-radius:10px; font-size:0.7rem; margin-left:4px; }
+    .dim-pill.active .badge-chg { background:#fbbf24; color:#0f172a; }
+    .row-added td { background:#f0fdf4; }
+    .row-edited td { background:#fffbeb; }
+    .btn-sm { padding:3px 8px; font-size:0.74rem; border:1px solid #cbd5e1; border-radius:4px; background:#fff; cursor:pointer; font-weight:600; margin-right:4px; }
+    .btn-sm:hover { background:#f1f5f9; }
+    .btn-danger { color:#b91c1c; border-color:#fca5a5; }
+    .btn-danger:hover { background:#fee2e2; }
+    .btn-action { padding:8px 14px; border:none; border-radius:6px; font-weight:700; cursor:pointer; font-size:0.84rem; }
+    .btn-blue { background:#2563eb; color:#fff; }
+    .btn-blue:hover { background:#1d4ed8; }
+    .btn-green { background:#16a34a; color:#fff; }
+    .btn-green:hover { background:#15803d; }
+    .btn-gray { background:#e2e8f0; color:#1e293b; }
+    .btn-gray:hover { background:#cbd5e1; }
+    .modal-backdrop { display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:500; align-items:center; justify-content:center; padding:16px; }
+    .modal-backdrop.open { display:flex; }
+    .modal-box { background:#fff; border-radius:12px; max-width:780px; width:100%; max-height:90vh; overflow:auto; padding:20px 22px; box-shadow:0 20px 50px rgba(0,0,0,0.28); }
+    .form-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:12px; }
+    @media (max-width:720px) { .form-grid { grid-template-columns:1fr; } }
+    .form-field { display:flex; flex-direction:column; gap:3px; }
+    .form-field label { font-size:0.75rem; font-weight:700; color:#475569; }
+    .form-field input, .form-field textarea { padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:0.84rem; }
+    .lookup-card { background:#eff6ff; border:1px solid #93c5fd; border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:0.82rem; color:#1e3a8a; }
+    .alert-err { background:#fef2f2; border:1px solid #fca5a5; color:#991b1b; padding:10px 12px; border-radius:8px; margin-bottom:10px; font-size:0.83rem; }
+    .alert-warn { background:#fffbeb; border:1px solid #fcd34d; color:#92400e; padding:10px 12px; border-radius:8px; margin-bottom:10px; font-size:0.83rem; }
+    .alert-ok { background:#f0fdf4; border:1px solid #86efac; color:#166534; padding:10px 12px; border-radius:8px; margin-bottom:10px; font-size:0.83rem; }
+    .prog-bar-wrap { width:100%; height:14px; background:#e2e8f0; border-radius:8px; overflow:hidden; margin:10px 0; }
+    .prog-bar-fill { height:100%; background:linear-gradient(90deg,#2563eb,#16a34a); width:0%; transition:width 0.3s; }
+    .log-box { background:#0f172a; color:#e2e8f0; font-family:Consolas,monospace; font-size:0.78rem; padding:10px 12px; border-radius:8px; max-height:240px; overflow:auto; white-space:pre-wrap; }
+  </style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>My Songlist — Music Analytics Dashboard</h1>
+    <div id="hdrSub" class="sub">2011/11 – Latest Multi-Dimensional Music Ranking, Survival Analysis &amp; CI Diagnostics</div>
+  </div>
+  <div class="hdr-right">
+    <div id="statusBadge" class="sub">Loading...</div>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="active" onclick="switchTab('tab1', this)">1. Main Dashboard</button>
+  <button onclick="switchTab('tab2', this)">2. Historical &amp; Trends</button>
+  <button onclick="switchTab('tab3', this)">3. Advanced Stats</button>
+  <button onclick="switchTab('tab4', this)">4. Award Exhibition</button>
+  <button onclick="switchTab('tab5', this)">5. Song Summary &amp; Details</button>
+  <button onclick="switchTab('tab6', this)">6. Supplementary Information</button>
+</nav>
+
+<div class="container">
+  <!-- TAB 1 -->
+  <div id="tab1" class="tab-pane active">
+    <div class="filter-bar">
+      <div class="filter-group" style="max-width:220px;">
+        <label>Target Month</label>
+        <select id="t1TargetMonth" onchange="refreshTab1()"></select>
+      </div>
+    </div>
+    <div class="grid-3">
+      <div class="card"><h3>Top 5 Songs (Latest Month)<button class="dl-btn" onclick="downloadBlock('t1_songs_month')">⬇ Excel</button></h3><div id="t1Top5Songs" class="table-wrap"></div></div>
+      <div class="card"><h3>Top 5 Singers (Latest Year)<button class="dl-btn" onclick="downloadBlock('t1_singers_year')">⬇ Excel</button></h3><div id="t1Top5Singers" class="table-wrap"></div></div>
+      <div class="card"><h3>Top 5 Rookies of Year<button class="dl-btn" onclick="downloadBlock('t1_rookies_year')">⬇ Excel</button></h3><div id="t1Top5Rookies" class="table-wrap"></div></div>
+      <div class="card"><h3>Top 5 Most Improved Singers<button class="dl-btn" onclick="downloadBlock('t1_improved_year')">⬇ Excel</button></h3><div id="t1Top5Improved" class="table-wrap"></div></div>
+      <div class="card"><h3>Top 5 Types (Language-Genre)<button class="dl-btn" onclick="downloadBlock('t1_types_year')">⬇ Excel</button></h3><div id="t1Top5Types" class="table-wrap"></div></div>
+      <div class="card"><h3>Top 5 Countries<button class="dl-btn" onclick="downloadBlock('t1_countries_year')">⬇ Excel</button></h3><div id="t1Top5Countries" class="table-wrap"></div></div>
+    </div>
+    <div class="card"><h3>Top 10 Songs (Latest Year)<button class="dl-btn" onclick="downloadBlock('t1_songs_year')">⬇ Excel</button></h3><div id="t1Top10Songs" class="table-wrap"></div></div>
+
+    <div class="filter-bar" id="t1LowerFilters"></div>
+    <div class="card">
+      <h3>5-Period Rankings Comparison</h3>
+      <div class="subtabs" id="t1PeriodTabs">
+        <button class="active" onclick="selectT1Period('Historical', this)">Historical</button>
+        <button onclick="selectT1Period('After 2015/9', this)">After 2015/9</button>
+        <button onclick="selectT1Period('After 2020/9', this)">After 2020/9</button>
+        <button onclick="selectT1Period('After 2023/6', this)">After 2023/6</button>
+        <button onclick="selectT1Period('After 2026/10', this)">After 2026/10</button>
+      </div>
+      <div class="grid-2">
+        <div><h4>Top 20 Songs<button class="dl-btn" onclick="downloadBlock('t1_lower_songs')">⬇ Excel</button></h4><div id="t1LowerSongs" class="table-wrap"></div></div>
+        <div><h4>Top 20 Singers<button class="dl-btn" onclick="downloadBlock('t1_lower_singers')">⬇ Excel</button></h4><div id="t1LowerSingers" class="table-wrap"></div></div>
+        <div><h4>Top 10 Types<button class="dl-btn" onclick="downloadBlock('t1_lower_types')">⬇ Excel</button></h4><div id="t1LowerTypes" class="table-wrap"></div></div>
+        <div><h4>Top 10 Countries<button class="dl-btn" onclick="downloadBlock('t1_lower_countries')">⬇ Excel</button></h4><div id="t1LowerCountries" class="table-wrap"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2 -->
+  <div id="tab2" class="tab-pane">
+    <div class="filter-bar" id="t2Filters"></div>
+    <div class="grid-4">
+      <div class="card kpi-card"><div class="kpi-val" id="kpiSongs">-</div><div class="kpi-lbl">Total Songs</div></div>
+      <div class="card kpi-card"><div class="kpi-val" id="kpiSingers">-</div><div class="kpi-lbl">Total Singers</div></div>
+      <div class="card kpi-card"><div class="kpi-val" id="kpiCountries">-</div><div class="kpi-lbl">Total Countries</div></div>
+      <div class="card kpi-card"><div class="kpi-val" id="kpiTypes">-</div><div class="kpi-lbl">Total Types</div></div>
+    </div>
+    <div class="grid-3">
+      <div class="card"><h3>Song Proportion by Language<button class="dl-btn" onclick="downloadBlock('t2_pie_lang')">⬇ Excel</button></h3><div id="pieLang" class="chart-box"></div></div>
+      <div class="card"><h3>Song Proportion by Genre<button class="dl-btn" onclick="downloadBlock('t2_pie_genre')">⬇ Excel</button></h3><div id="pieGenre" class="chart-box"></div></div>
+      <div class="card"><h3>Song Proportion by Country<button class="dl-btn" onclick="downloadBlock('t2_pie_country')">⬇ Excel</button></h3><div id="pieCountry" class="chart-box"></div></div>
+    </div>
+    <div class="grid-3">
+      <div class="card"><h3>Top 20 Relative Score in Month<button class="dl-btn" onclick="downloadBlock('t2_bar_rel')">⬇ Excel</button></h3><div id="barRel" class="chart-box" style="min-height:540px;"></div></div>
+      <div class="card"><h3>Top 20 Personal Feeling in Month<button class="dl-btn" onclick="downloadBlock('t2_bar_feel')">⬇ Excel</button></h3><div id="barFeel" class="chart-box" style="min-height:540px;"></div></div>
+      <div class="card"><h3>Top 20 Virality<button class="dl-btn" onclick="downloadBlock('t2_bar_vir')">⬇ Excel</button></h3><div id="barVir" class="chart-box" style="min-height:540px;"></div></div>
+    </div>
+    <div class="grid-2">
+      <div class="card"><h3>Songs — Historical Total Score Trend (Top 10, Latest 5 Years)<button class="dl-btn" onclick="downloadBlock('t2_line_songs')">⬇ Excel</button></h3><div id="lineSongs" class="chart-box" style="min-height:400px;"></div></div>
+      <div class="card"><h3>Singers — Historical Influence Trend (Top 10, Latest 5 Years)<button class="dl-btn" onclick="downloadBlock('t2_line_singers')">⬇ Excel</button></h3><div id="lineSingers" class="chart-box" style="min-height:400px;"></div></div>
+      <div class="card"><h3>Countries — Historical Influence Trend (Top 10, Latest 5 Years)<button class="dl-btn" onclick="downloadBlock('t2_line_countries')">⬇ Excel</button></h3><div id="lineCountries" class="chart-box" style="min-height:400px;"></div></div>
+      <div class="card"><h3>Types — Historical Influence Trend (Top 10, Latest 5 Years)<button class="dl-btn" onclick="downloadBlock('t2_line_types')">⬇ Excel</button></h3><div id="lineTypes" class="chart-box" style="min-height:400px;"></div></div>
+    </div>
+  </div>
+
+  <!-- TAB 3 -->
+  <div id="tab3" class="tab-pane">
+    <div class="filter-bar" id="t3Filters"></div>
+    <div class="card">
+      <h3>Genius Shock Detection (Z_shock since 2012)<button class="dl-btn" onclick="downloadBlock('t3_genius_shock')">⬇ Excel</button></h3>
+      <div id="chartGeniusShock" class="chart-box"></div>
+      <h4 style="margin:10px 0 6px;">Positive &amp; Negative Shock Explanations<button class="dl-btn" onclick="downloadBlock('t3_shock_explain')">⬇ Excel</button></h4>
+      <div id="tableShockExplain" class="table-wrap" style="max-height:240px;"></div>
+    </div>
+    <div class="card">
+      <h3>CI Analysis</h3>
+      <div class="subtabs">
+        <button class="active" onclick="showCITab('singer', this)">Singers (Top 20)</button>
+        <button onclick="showCITab('song', this)">Songs (Top 20)</button>
+        <button onclick="showCITab('country', this)">Countries (Top 10)</button>
+        <button onclick="showCITab('type', this)">Types (Top 10)</button>
+      </div>
+      <div class="grid-2">
+        <div><h4>Top CI Ranking<button class="dl-btn" onclick="downloadBlock('t3_ci_left')">⬇ Excel</button></h4><div id="ciLeftTable" class="table-wrap"></div></div>
+        <div><h4>Historical Top Ranking with CI<button class="dl-btn" onclick="downloadBlock('t3_ci_right')">⬇ Excel</button></h4><div id="ciRightTable" class="table-wrap"></div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Overall Survival Analysis<button class="dl-btn" onclick="downloadBlock('t3_km_overall')">⬇ Excel</button></h3>
+      <div id="chartKMOverall" class="chart-box" style="min-height:400px;"></div>
+    </div>
+    <div class="card">
+      <h3><span id="t3ForecastTitle">Latest Month (2026/10) Survival Forecast Table</span><button class="dl-btn" onclick="downloadBlock('t3_forecast')">⬇ Excel</button></h3>
+      <div id="tableLatestForecast" class="table-wrap"></div>
+    </div>
+    <div class="grid-2">
+      <div class="card"><h3>Next 12-Month Survival Probability (Top 5)<button class="dl-btn" onclick="downloadBlock('t3_12m_surv')">⬇ Excel</button></h3><div id="chart12mSurv" class="chart-box"></div></div>
+      <div class="card"><h3>Next 12-Month Accumulated Expected Relative Score (Top 5)<button class="dl-btn" onclick="downloadBlock('t3_12m_score')">⬇ Excel</button></h3><div id="chart12mScore" class="chart-box"></div></div>
+    </div>
+    <div class="card">
+      <h3>Historical Ranking Variation Bump Chart<button class="dl-btn" onclick="downloadBlock('t3_bump')">⬇ Excel</button></h3>
+      <div id="chartBump" class="chart-box" style="min-height:480px;"></div>
+    </div>
+    <div class="grid-2">
+      <div class="card"><h3>K-Means Singer Categorization — PCA 2D Quadrant<button class="dl-btn" onclick="downloadBlock('t3_quad')">⬇ Excel</button></h3><div id="chartQuadPCA" class="chart-box" style="min-height:440px;"></div></div>
+      <div class="card"><h3>K-Means Singer Categorization — Avg vs Accumulated Relative Score<button class="dl-btn" onclick="downloadBlock('t3_quad')">⬇ Excel</button></h3><div id="chartQuadRel" class="chart-box" style="min-height:440px;"></div></div>
+    </div>
+  </div>
+
+  <!-- TAB 4 -->
+  <div id="tab4" class="tab-pane">
+    <div class="grid-2">
+      <div class="card"><h3>Hall of Fame Singers<button class="dl-btn" onclick="downloadBlock('t4_hof_singers')">⬇ Excel</button></h3><div id="t4HofSingers" class="table-wrap"></div></div>
+      <div class="card"><h3>Hall of Fame Songs<button class="dl-btn" onclick="downloadBlock('t4_hof_songs')">⬇ Excel</button></h3><div id="t4HofSongs" class="table-wrap"></div></div>
+    </div>
+    <div class="card"><h3>Hall of Fame Candidates<button class="dl-btn" onclick="downloadBlock('t4_hof_cand')">⬇ Excel</button></h3><div id="t4HofCand" class="table-wrap"></div></div>
+    <div class="grid-2">
+      <div class="card"><h3>Annual &amp; Semi-Annual Awards<button class="dl-btn" onclick="downloadBlock('t4_awards_annual')">⬇ Excel</button></h3><div id="t4AwardsAnnual" class="table-wrap"></div></div>
+      <div class="card"><h3>Award Nominees<button class="dl-btn" onclick="downloadBlock('t4_awards_nom')">⬇ Excel</button></h3><div id="t4AwardsNom" class="table-wrap"></div></div>
+      <div class="card"><h3>Monthly Champions<button class="dl-btn" onclick="downloadBlock('t4_awards_monthly')">⬇ Excel</button></h3><div id="t4AwardsMonthly" class="table-wrap"></div></div>
+      <div class="card"><h3>Special Contributions &amp; Special Awards<button class="dl-btn" onclick="downloadBlock('t4_special')">⬇ Excel</button></h3><div id="t4Special" class="table-wrap"></div></div>
+    </div>
+    <div class="card">
+      <h3>5-Period Top 20 Rankings</h3>
+      <div class="subtabs" id="t4PeriodTabs">
+        <button class="active" onclick="selectT4Period('2011/11-2015/8', this)">2011/11-2015/8</button>
+        <button onclick="selectT4Period('2015/9-2020/8', this)">2015/9-2020/8</button>
+        <button onclick="selectT4Period('2020/9-2023/5', this)">2020/9-2023/5</button>
+        <button onclick="selectT4Period('2023/6-2026/9', this)">2023/6-2026/9</button>
+        <button onclick="selectT4Period('2026/10-Current', this)">2026/10-Current</button>
+      </div>
+      <div class="grid-2">
+        <div><h4>Top 20 Singers<button class="dl-btn" onclick="downloadBlock('t4_p_singers')">⬇ Excel</button></h4><div id="t4P_singers" class="table-wrap"></div></div>
+        <div><h4>Top 20 Songs<button class="dl-btn" onclick="downloadBlock('t4_p_songs')">⬇ Excel</button></h4><div id="t4P_songs" class="table-wrap"></div></div>
+        <div><h4>Top 20 Types<button class="dl-btn" onclick="downloadBlock('t4_p_types')">⬇ Excel</button></h4><div id="t4P_types" class="table-wrap"></div></div>
+        <div><h4>Top 20 Countries<button class="dl-btn" onclick="downloadBlock('t4_p_countries')">⬇ Excel</button></h4><div id="t4P_countries" class="table-wrap"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 5 -->
+  <div id="tab5" class="tab-pane">
+    <div class="filter-bar" id="t5Filters"></div>
+    <div class="card"><h3>1. Singer Summary Table<button class="dl-btn" onclick="downloadBlock('t5_singers')">⬇ Excel</button></h3><div id="t5Singers" class="table-wrap"></div></div>
+    <div class="card"><h3>2. Song Summary Table<button class="dl-btn" onclick="downloadBlock('t5_songs')">⬇ Excel</button></h3><div id="t5Songs" class="table-wrap"></div></div>
+    <div class="grid-2">
+      <div class="card"><h3>3. Country Summary Table<button class="dl-btn" onclick="downloadBlock('t5_countries')">⬇ Excel</button></h3><div id="t5Countries" class="table-wrap"></div></div>
+      <div class="card"><h3>4. Type Summary Table<button class="dl-btn" onclick="downloadBlock('t5_types')">⬇ Excel</button></h3><div id="t5Types" class="table-wrap"></div></div>
+    </div>
+    <div class="card"><h3>5. Total Detail Table<button class="dl-btn" onclick="downloadBlock('t5_total_detail')">⬇ Excel</button></h3><div id="t5TotalDetail" class="table-wrap"></div></div>
+
+    <hr class="section-divider" />
+    <div class="card" style="margin-top:14px;"><h3>Annual Song Competitiveness<button class="dl-btn" onclick="downloadBlock('t5_annual_comp')">⬇ Excel</button></h3><div id="t5AnnualComp" class="table-wrap"></div></div>
+  </div>
+
+  <!-- TAB 6: SUPPLEMENTARY INFORMATION -->
+  <div id="tab6" class="tab-pane">
+    <div class="filter-bar" id="t6Filters"></div>
+    <div class="card">
+      <h3>
+        1. Singer Score &amp; Accumulative Related Score Trends — Monthly Details (<span id="t6WindowLbl">Last 5 Years</span>)
+        <button class="dl-btn dl-btn-primary" onclick="downloadFullExcel('singer_score_each_month')">⬇ Download Whole Excel (singer score each month.xlsx)</button>
+      </h3>
+      <div class="grid-2" style="margin-bottom:0;">
+        <div>
+          <h4>Singer Score Trend (Top <span class="t6TopNLbl">10</span> Singers)<button class="dl-btn" onclick="downloadBlock('t6_line_singer_score')">⬇ CSV</button></h4>
+          <div id="t6LineSingerScore" class="chart-box" style="min-height:440px;"></div>
+        </div>
+        <div>
+          <h4>Accumulative Related Score Trend (Top <span class="t6TopNLbl">10</span> Singers)<button class="dl-btn" onclick="downloadBlock('t6_line_acc_rel')">⬇ CSV</button></h4>
+          <div id="t6LineAccRel" class="chart-box" style="min-height:440px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>
+        2. Song Information (song_info)
+        <button class="dl-btn dl-btn-primary" onclick="downloadFullExcel('song_info')">⬇ Whole Excel (song_info.xlsx)</button>
+        <button class="dl-btn" onclick="downloadBlock('t6_song_info')">⬇ CSV (Current View)</button>
+      </h3>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <div class="subtabs" id="t6SongInfoTabs" style="margin-bottom:0;">
+          <button class="active" onclick="selectT6SongInfo('main', this)">Master Song Info Table</button>
+          <button onclick="selectT6SongInfo('app_year', this)">Summary by Appearance Year</button>
+          <button onclick="selectT6SongInfo('rel_year', this)">Summary by Release Year</button>
+        </div>
+        <input id="t6SongSearch" placeholder="Search song or singer in song_info..." oninput="refreshTab6()" style="padding:6px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:0.83rem; min-width:250px;" />
+      </div>
+      <div id="t6SongInfoChartWrap" style="display:none; margin-bottom:12px;"><div id="t6SongInfoChart" class="chart-box" style="min-height:320px;"></div></div>
+      <div id="t6SongInfoTable" class="table-wrap" style="max-height:460px;"></div>
+    </div>
+
+    <div class="card">
+      <h3>
+        3. Year Distribution (year_distribution)
+        <button class="dl-btn dl-btn-primary" onclick="downloadFullExcel('year_distribution')">⬇ Whole Excel (year_distribution.xlsx)</button>
+        <button class="dl-btn" onclick="downloadBlock('t6_year_dist')">⬇ CSV (Current View)</button>
+      </h3>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <div class="subtabs" id="t6YdTabs" style="margin-bottom:0;">
+          <button class="active" onclick="selectT6YearDist('appearances_by_lang', this)">Song Appearances by Language</button>
+          <button onclick="selectT6YearDist('songs_by_lang', this)">Unique Songs by Language</button>
+          <button onclick="selectT6YearDist('singers_by_lang', this)">Singers by Language</button>
+          <button onclick="selectT6YearDist('singers_by_country', this)">Singers by Country</button>
+        </div>
+        <div class="subtabs" id="t6YdModeTabs" style="margin-bottom:0;">
+          <button class="active" onclick="selectT6YdMode('counts', this)">Counts</button>
+          <button onclick="selectT6YdMode('pcts', this)">Percentage (%)</button>
+        </div>
+      </div>
+      <div id="t6YdChart" class="chart-box" style="min-height:360px; margin-bottom:12px;"></div>
+      <div id="t6YdTable" class="table-wrap" style="max-height:420px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+let BOOT = null;
+let T1_LOWER_DATA = null;
+let T1_CURRENT_PERIOD = "Historical";
+let T4_CURRENT_PERIOD = "2011/11-2015/8";
+let T3_DATA = null;
+const MS_STATE = {};
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".filter-group")) {
+    document.querySelectorAll(".ms-menu.open").forEach(m => m.classList.remove("open"));
+  }
+});
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.innerText = msg; t.style.display = "block";
+  setTimeout(() => t.style.display = "none", 3200);
+}
+
+function switchTab(id, btn) {
+  document.querySelectorAll(".tab-pane").forEach(el => el.classList.remove("active"));
+  document.querySelectorAll("nav.tabs button").forEach(el => el.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  btn.classList.add("active");
+  setTimeout(() => window.dispatchEvent(new Event("resize")), 80);
+}
+
+function renderTable(containerId, rows, cols = null, redHighlightCols = []) {
+  const el = document.getElementById(containerId);
+  if (!rows || rows.length === 0) { el.innerHTML = "<div style='padding:12px;color:#64748b;'>No matching records</div>"; return; }
+  const keys = cols || Object.keys(rows[0]);
+  let html = "<table><thead><tr>" + keys.map(k => `<th>${k}</th>`).join("") + "</tr></thead><tbody>";
+  for (const r of rows) {
+    html += "<tr>" + keys.map(k => {
+      let v = r[k] === null || r[k] === undefined ? "" : r[k];
+      if (k === "rank_change") {
+        if (String(v).startsWith("▲")) v = `<span class="up">${v}</span>`;
+        else if (String(v).startsWith("▼")) v = `<span class="down">${v}</span>`;
+        else if (v === "NEW") v = `<span class="new-badge">NEW</span>`;
+      }
+      if (redHighlightCols.includes(k) && r.score_changed) {
+        v = `<span class="changed-red">${v}</span>`;
+      }
+      return `<td>${v}</td>`;
+    }).join("") + "</tr>";
+  }
+  html += "</tbody></table>";
+  el.innerHTML = html;
+}
+
+function buildFilterBar(containerId, prefix, onChangeFn, maxMonthCap = null, colsOverride = null, withDates = true) {
+  const months = BOOT.months.filter(m => !maxMonthCap || m.month_number <= maxMonthCap);
+  const mkDateSel = (id, lbl) => {
+    let h = `<div class="filter-group" style="max-width:130px;"><label>${lbl}</label><select id="${prefix}_${id}" onchange="${onChangeFn}()">`;
+    for (const it of months) h += `<option value="${it.month_number}">${it.ym}</option>`;
+    return h + `</select></div>`;
+  };
+  const cols = colsOverride || [["country","Country"],["language","Language"],["group","Group"],["genre","Genre"],["singer","Singer"],["song","Song"]];
+  let html = withDates ? (mkDateSel("mStart", "Start Month") + mkDateSel("mEnd", "End Month")) : "";
+  for (const [col, lbl] of cols) {
+    const key = `${prefix}_${col}`;
+    MS_STATE[key] = new Set();
+    html += `<div class="filter-group">
+      <label>${lbl}</label>
+      <div class="ms-btn" id="btn_${key}" onclick="toggleMS('${key}')"><span>ALL</span><span>▾</span></div>
+      <div class="ms-menu" id="menu_${key}">
+        <input class="ms-search" placeholder="Search ${lbl}..." oninput="filterMSList('${key}', this.value)" />
+        <div class="ms-list" id="list_${key}"></div>
+        <div class="ms-actions">
+          <button onclick="selectAllMS('${key}', '${onChangeFn}')">Select All</button>
+          <button onclick="clearMS('${key}', '${onChangeFn}')">Clear All</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  document.getElementById(containerId).innerHTML = html;
+  if (withDates) {
+    document.getElementById(`${prefix}_mStart`).value = months[0].month_number;
+    document.getElementById(`${prefix}_mEnd`).value = months[months.length - 1].month_number;
+  }
+  const initOpts = {};
+  for (const [col] of cols) initOpts[col] = BOOT.filter_options[col] || [];
+  updateFilterOptions(prefix, initOpts, onChangeFn, cols.map(c => c[0]));
+}
+
+function toggleMS(key) {
+  const m = document.getElementById(`menu_${key}`);
+  const wasOpen = m.classList.contains("open");
+  document.querySelectorAll(".ms-menu.open").forEach(x => x.classList.remove("open"));
+  if (!wasOpen) m.classList.add("open");
+}
+
+function filterMSList(key, q) {
+  const ql = q.toLowerCase();
+  document.querySelectorAll(`#list_${key} label`).forEach(lbl => {
+    lbl.style.display = lbl.innerText.toLowerCase().includes(ql) ? "flex" : "none";
+  });
+}
+
+function selectAllMS(key, onChangeFn) {
+  document.querySelectorAll(`#list_${key} input[type=checkbox]`).forEach(cb => {
+    if (cb.parentElement.style.display !== "none") {
+      cb.checked = true;
+      MS_STATE[key].add(cb.value);
+    }
+  });
+  updateMSLabel(key);
+  window[onChangeFn]();
+}
+
+function clearMS(key, onChangeFn) {
+  MS_STATE[key].clear();
+  updateMSLabel(key);
+  window[onChangeFn]();
+}
+
+function onMSCheck(key, val, checked, onChangeFn) {
+  if (checked) MS_STATE[key].add(val);
+  else MS_STATE[key].delete(val);
+  updateMSLabel(key);
+  window[onChangeFn]();
+}
+
+function updateMSLabel(key) {
+  const s = MS_STATE[key];
+  const btn = document.getElementById(`btn_${key}`);
+  if (!btn) return;
+  const txt = s.size === 0 ? "ALL" : (s.size === 1 ? [...s][0] : `${s.size} selected`);
+  btn.querySelector("span").innerText = txt;
+}
+
+function updateFilterOptions(prefix, opts, onChangeFn, colList = ["country","language","group","genre","singer","song"]) {
+  for (const col of colList) {
+    const key = `${prefix}_${col}`;
+    const listEl = document.getElementById(`list_${key}`);
+    if (!listEl || !opts || !opts[col]) continue;
+    const selSet = MS_STATE[key];
+    const items = opts[col];
+    listEl.innerHTML = items.map(v => {
+      const esc = String(v).replace(/"/g, "&quot;");
+      const chk = selSet.has(v) ? "checked" : "";
+      return `<label><input type="checkbox" value="${esc}" ${chk} onchange="onMSCheck('${key}', this.value, this.checked, '${onChangeFn}')"> ${esc}</label>`;
+    }).join("");
+    updateMSLabel(key);
+  }
+}
+
+function readFilters(prefix, hasDates = true, cols = ["country","language","group","genre","singer","song"]) {
+  const out = {};
+  if (hasDates) {
+    out.month_start = document.getElementById(`${prefix}_mStart`).value;
+    out.month_end = document.getElementById(`${prefix}_mEnd`).value;
+  }
+  for (const c of cols) {
+    out[c] = [...(MS_STATE[`${prefix}_${c}`] || [])].join("||");
+  }
+  return out;
+}
+
+function qs(obj) {
+  return Object.entries(obj).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
+}
+
+async function initDashboard() {
+  const resp = await fetch(`${window.API_BASE || ""}/api/bootstrap`);
+  BOOT = await resp.json();
+  const firstYm = BOOT.months.length ? BOOT.months[0].ym : "2011/11";
+  const lastYm = BOOT.months.length ? BOOT.months[BOOT.months.length - 1].ym : "Latest";
+  const hdrSub = document.getElementById("hdrSub");
+  if (hdrSub) hdrSub.innerText = `${firstYm} – ${lastYm} Multi-Dimensional Music Ranking, Survival Analysis & CI Diagnostics`;
+  document.getElementById("statusBadge").innerText = `Latest Month #${BOOT.max_regular_month} (${lastYm}) | Songs ${BOOT.summary.songs.length} | Singers ${BOOT.summary.singers.length}`;
+
+  const selM = document.getElementById("t1TargetMonth");
+  selM.innerHTML = BOOT.months.slice().reverse().map(m => `<option value="${m.month_number}">${m.ym}</option>`).join("");
+
+  buildFilterBar("t1LowerFilters", "t1", "refreshTab1", BOOT.max_regular_month);
+  buildFilterBar("t2Filters", "t2", "refreshTab2", BOOT.max_regular_month);
+  buildFilterBar("t3Filters", "t3", "refreshTab3", BOOT.max_regular_month);
+  buildFilterBar("t5Filters", "t5", "renderTab5", BOOT.max_regular_month, [["song","Song"],["singer","Singer"],["country","Country"],["type","Type (Language-Genre)"]], true);
+  buildFilterBar("t6Filters", "t6", "refreshTab6", BOOT.max_regular_month, [["country","Country"],["language","Language"],["group","Group"],["genre","Genre"],["singer","Singer"]], true);
+  // Default Tab 6 Start Month to Last 5 Years and append Top N selector
+  const t6StartEl = document.getElementById("t6_mStart");
+  if (t6StartEl && BOOT.last_5y_start_month) t6StartEl.value = BOOT.last_5y_start_month;
+  const t6Bar = document.getElementById("t6Filters");
+  if (t6Bar && !document.getElementById("t6_topN")) {
+    const div = document.createElement("div");
+    div.className = "filter-group";
+    div.style.maxWidth = "120px";
+    div.innerHTML = `<label>Top N Singers</label><select id="t6_topN" onchange="refreshTab6()"><option value="5">Top 5</option><option value="10" selected>Top 10</option><option value="15">Top 15</option><option value="20">Top 20</option></select>`;
+    t6Bar.appendChild(div);
+  }
+
+  await refreshTab1();
+  await refreshTab2();
+  await refreshTab3();
+  renderTab4();
+  await renderTab5();
+  await refreshTab6();
+}
+
+async function reloadAllData() {
+  showToast("Reloading SQL & Excel datasets...");
+  try {
+    const base = window.STANDALONE_MODE ? "http://127.0.0.1:8501" : (window.API_BASE || "");
+    const r = await fetch(`${base}/api/reload`, { method: "POST" });
+    const res = await r.json();
+    if (res.status === "ok") {
+      if (window.STANDALONE_MODE) {
+        window.STANDALONE_MODE = false;
+        window.API_BASE = "http://127.0.0.1:8501";
+      }
+      await initDashboard();
+      showToast("All datasets refreshed from SQL Server!");
+    } else {
+      showToast("Offline standalone file cannot reload SQL directly. Double-click launch_dashboard.bat to start the live server, then click Refresh Data.");
+    }
+  } catch (e) {
+    showToast("Live server not detected on port 8501. Please double-click launch_dashboard.bat first, then click Refresh Data.");
+  }
+}
+
+async function refreshTab1() {
+  const tm = document.getElementById("t1TargetMonth").value;
+  const f = readFilters("t1");
+  if (parseInt(f.month_end) > parseInt(tm)) document.getElementById("t1_mEnd").value = tm;
+  f.month_end = Math.min(parseInt(f.month_end), parseInt(tm));
+  const res = await (await fetch(`${window.API_BASE || ""}/api/main-dashboard?target_month=${tm}&${qs(f)}`)).json();
+  if (res.options) updateFilterOptions("t1", res.options, "refreshTab1");
+
+  const u = res.upper;
+  renderTable("t1Top5Songs", u.top5_songs_month, ["rank", "singer", "song", "appearance_times", "relative_score"]);
+  renderTable("t1Top5Singers", u.top5_singers_year, ["rank", "rank_change", "singer", "times", "reward", "influence", "points"]);
+  renderTable("t1Top5Rookies", u.top5_rookies_year, ["rank", "rank_change", "singer", "times", "reward", "influence", "points"]);
+  renderTable("t1Top5Improved", u.top5_improved_year, ["rank", "rank_change", "singer", "times", "reward", "reward_improve", "influence", "points"]);
+  renderTable("t1Top5Types", u.top5_types_year, ["rank", "rank_change", "type", "reward", "total_score", "num_singers", "num_songs", "influence"]);
+  renderTable("t1Top5Countries", u.top5_countries_year, ["rank", "rank_change", "country", "reward", "total_score", "num_singers", "num_songs", "influence"]);
+  renderTable("t1Top10Songs", u.top10_songs_year, ["rank", "rank_change", "singer", "song", "appearance_times", "relative_score"]);
+
+  T1_LOWER_DATA = res.lower_5p;
+  renderT1Lower();
+}
+
+function selectT1Period(p, btn) {
+  T1_CURRENT_PERIOD = p;
+  document.querySelectorAll("#t1PeriodTabs button").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  renderT1Lower();
+}
+
+function renderT1Lower() {
+  if (!T1_LOWER_DATA) return;
+  const d = T1_LOWER_DATA[T1_CURRENT_PERIOD];
+  renderTable("t1LowerSongs", d.songs, ["rank", "rank_change", "singer", "song", "appearances", "accumulated_rel", "virality", "total_score"], ["total_score"]);
+  renderTable("t1LowerSingers", d.singers, ["rank", "rank_change", "singer", "appearances", "reward", "virality", "influence", "points"], ["points"]);
+  renderTable("t1LowerTypes", d.types, ["rank", "rank_change", "type", "reward", "total_score", "num_singers", "num_songs", "influence"], ["influence"]);
+  renderTable("t1LowerCountries", d.countries, ["rank", "rank_change", "country", "reward", "total_score", "num_singers", "num_songs", "influence"], ["influence"]);
+}
+
+async function refreshTab2() {
+  const f = readFilters("t2");
+  const d = await (await fetch(`${window.API_BASE || ""}/api/historical-trends?${qs(f)}`)).json();
+  if (d.options) updateFilterOptions("t2", d.options, "refreshTab2");
+
+  document.getElementById("kpiSongs").innerText = d.kpis.total_songs.toLocaleString();
+  document.getElementById("kpiSingers").innerText = d.kpis.total_singers.toLocaleString();
+  document.getElementById("kpiCountries").innerText = d.kpis.total_countries.toLocaleString();
+  document.getElementById("kpiTypes").innerText = d.kpis.total_types.toLocaleString();
+
+  const plotPie = (id, obj) => Plotly.newPlot(id, [{ type:"pie", labels:Object.keys(obj), values:Object.values(obj), hole:0.35, textinfo:"label+percent" }], { margin:{t:10,b:10,l:10,r:10}, showlegend:false }, { responsive:true });
+  plotPie("pieLang", d.pies.language);
+  plotPie("pieGenre", d.pies.genre);
+  plotPie("pieCountry", d.pies.country);
+
+  const plotBar = (id, arr, color) => {
+    const rev = arr.slice().reverse();
+    Plotly.newPlot(id, [{
+      type:"bar", orientation:"h", x:rev.map(r => r.value), y:rev.map(r => r.label),
+      text:rev.map(r => r.text !== undefined ? r.text : r.value), textposition:"outside", cliponaxis:false,
+      customdata:rev.map(r => r.hover || `${r.value}`),
+      hovertemplate:"%{y}<br>%{customdata}<extra></extra>",
+      marker:{ color }
+    }], { margin:{t:10,b:35,l:225,r:65}, yaxis:{ tickfont:{ size:10 }, automargin:true }, xaxis:{ automargin:true } }, { responsive:true });
+  };
+  plotBar("barRel", d.bars.rel, "#2563eb");
+  plotBar("barFeel", d.bars.feeling, "#16a34a");
+  plotBar("barVir", d.bars.virality, "#d97706");
+
+  const plotLine = (id, obj, yTitle) => {
+    const traces = obj.series.map(s => ({ type:"scatter", mode:"lines", name:s.name, x:obj.x, y:s.y }));
+    Plotly.newPlot(id, traces, { margin:{t:15,b:40,l:55,r:15}, yaxis:{title:yTitle}, legend:{orientation:"h", y:-0.25, font:{size:10}} }, { responsive:true });
+  };
+  plotLine("lineSongs", d.lines.songs_total, "Total Score");
+  plotLine("lineSingers", d.lines.singers_inf, "Influence");
+  plotLine("lineCountries", d.lines.countries_inf, "Influence");
+  plotLine("lineTypes", d.lines.types_inf, "Influence");
+}
+
+async function refreshTab3() {
+  const f = readFilters("t3");
+  const d = await (await fetch(`${window.API_BASE || ""}/api/advanced-stats?${qs(f)}`)).json();
+  if (d.options) updateFilterOptions("t3", d.options, "refreshTab3");
+  T3_DATA = d;
+
+  const gs = d.genius_shock;
+  const x = gs.map(r => `${r.year}/${String(r.month).padStart(2, "0")}`);
+  const shocks = gs.filter(r => r.is_genius_shock);
+  Plotly.newPlot("chartGeniusShock", [
+    { type:"scatter", mode:"lines", name:"Z_shock", x, y:gs.map(r => r.z_shock), line:{color:"#2563eb"} },
+    { type:"scatter", mode:"lines", name:"+1.96", x, y:gs.map(() => 1.96), line:{dash:"dash", color:"#dc2626"} },
+    { type:"scatter", mode:"lines", name:"-1.96", x, y:gs.map(() => -1.96), line:{dash:"dash", color:"#dc2626"} },
+    { type:"scatter", mode:"markers", name:"Shock Events", x:shocks.map(r => `${r.year}/${String(r.month).padStart(2, "0")}`), y:shocks.map(r => r.z_shock), marker:{size:10, color:"#dc2626"} }
+  ], { margin:{t:15,b:50,l:45,r:15}, xaxis:{ tickfont:{size:9}, nticks:18, tickangle:-30 }, yaxis:{title:"Z_shock"} }, { responsive:true });
+  renderTable("tableShockExplain", d.shock_explanations);
+
+  showCITab("singer", document.querySelector("#tab3 .subtabs button.active") || document.querySelector("#tab3 .subtabs button"));
+
+  // Fixed KM Overall column names!
+  const km = d.km_overall;
+  Plotly.newPlot("chartKMOverall", [
+    { type:"bar", name:"At-Risk Songs", x:km.map(r => r.duration_months), y:km.map(r => r.at_risk_n_i), yaxis:"y2", marker:{color:"rgba(148,163,184,0.35)"} },
+    { type:"scatter", mode:"lines+markers", name:"KM Survival S(t)", x:km.map(r => r.duration_months), y:km.map(r => r.survival_s_hat), line:{color:"#1d4ed8", width:2.5} },
+    { type:"scatter", mode:"lines", name:"95% CI Upper", x:km.map(r => r.duration_months), y:km.map(r => r.ci_95_upper), line:{dash:"dot", color:"#93c5fd"} },
+    { type:"scatter", mode:"lines", name:"95% CI Lower", x:km.map(r => r.duration_months), y:km.map(r => r.ci_95_lower), line:{dash:"dot", color:"#93c5fd"} },
+    { type:"scatter", mode:"lines+markers", name:"Conditional P(t)", x:km.map(r => r.duration_months), y:km.map(r => r.conditional_p_i), line:{color:"#16a34a", dash:"dash"} }
+  ], { margin:{t:15,b:40,l:50,r:55}, xaxis:{title:"Duration (Months)"}, yaxis:{title:"Probability", range:[0, 1.05]}, yaxis2:{title:"At-Risk Songs", overlaying:"y", side:"right"} }, { responsive:true });
+
+  const fcTitle = document.getElementById("t3ForecastTitle");
+  if (fcTitle && d.end_ym) fcTitle.innerText = `Month (${d.end_ym}) Survival Forecast Table`;
+  const fc = d.forecast || [];
+  renderTable("tableLatestForecast", fc, [
+    "singer", "song", "start_ym", "episode_m", "ci_song",
+    "p_surv_1m", "p_surv_3m", "p_surv_6m",
+    "cond_expected_total_lifespan", "observed_rel_score", "expected_total_rel_score",
+    "current_historical_rank", "expected_historical_rank"
+  ]);
+
+  const trajs = (d.trajectories || []).slice(0, 5);
+  const x12 = Array.from({length:12}, (_, i) => `+${i+1}M`);
+  Plotly.newPlot("chart12mSurv", trajs.map(t => ({ type:"scatter", mode:"lines+markers", name:`${t.singer} - ${t.song}`, x:x12, y:t.surv_12m })), { margin:{t:65,b:40,l:45,r:15}, yaxis:{title:"Survival Prob", range:[0, 1.05]}, legend:{orientation:"h", y:1.22, x:0, font:{size:10}} }, { responsive:true });
+  Plotly.newPlot("chart12mScore", trajs.map(t => ({ type:"scatter", mode:"lines+markers", name:`${t.singer} - ${t.song}`, x:x12, y:t.acc_score_12m })), { margin:{t:65,b:40,l:55,r:15}, yaxis:{title:"Accumulated Expected Rel Score"}, legend:{orientation:"h", y:1.22, x:0, font:{size:10}} }, { responsive:true });
+
+  // Clean Bump Chart with evenly-spaced non-overlapping Y slots
+  const bumpPalette = ["#1e293b", "#ef4444", "#f97316", "#b91c1c", "#334155", "#2563eb", "#0d9488", "#7c3aed"];
+  const bumpRows = fc.slice(0, 8);
+  const leftSorted = bumpRows.slice().sort((a, b) => a.current_historical_rank - b.current_historical_rank || a.song.localeCompare(b.song));
+  const rightSorted = bumpRows.slice().sort((a, b) => a.expected_historical_rank - b.expected_historical_rank || a.song.localeCompare(b.song));
+  const leftPos = new Map(leftSorted.map((r, idx) => [`${r.singer}||${r.song}`, idx + 1]));
+  const rightPos = new Map(rightSorted.map((r, idx) => [`${r.singer}||${r.song}`, idx + 1]));
+  const bumpTraces = leftSorted.map((r, i) => {
+    const key = `${r.singer}||${r.song}`;
+    return {
+      type:"scatter", mode:"lines+markers+text",
+      name:`${r.singer} - ${r.song}`,
+      x:["Current Rank", "Expected Rank"],
+      y:[leftPos.get(key), rightPos.get(key)],
+      text:[`${r.singer} - ${r.song} (#${r.current_historical_rank})`, `#${r.expected_historical_rank}`],
+      textposition:["middle left", "middle right"],
+      textfont:{ size:10.5 },
+      hovertext:`${r.singer} - ${r.song}<br>Current: #${r.current_historical_rank} → Expected: #${r.expected_historical_rank}`,
+      hoverinfo:"text",
+      cliponaxis:false,
+      line:{ width:4, color:bumpPalette[i % bumpPalette.length] },
+      marker:{ size:11, color:bumpPalette[i % bumpPalette.length], line:{ color:"#ffffff", width:2 } },
+      showlegend:false
+    };
+  });
+  Plotly.newPlot("chartBump", bumpTraces, {
+    margin:{ t:35, b:25, l:290, r:90 },
+    xaxis:{ showgrid:true, gridcolor:"#cbd5e1", gridwidth:1.5, side:"top", range:[-0.65, 1.3] },
+    yaxis:{ showticklabels:false, autorange:"reversed", showgrid:false, zeroline:false }
+  }, { responsive:true });
+
+  // 2 K-Means Quadrants (Linear Y-axis + median crosshairs!)
+  const q = d.quadrants;
+  const archColors = {
+    "Balanced Core Legends (全方位殿堂級)": "#D62728",
+    "Melodic/Vocal Virtuosos (旋律/美聲實力派)": "#1F77B4",
+    "Lyrical/Nostalgia Specialists (敘事/情感氛圍派)": "#2CA02C",
+    "Emerging / High-Variance Hitmakers (新興/潛力爆發型)": "#FF7F0E"
+  };
+  const archs = Object.keys(archColors);
+  Plotly.newPlot("chartQuadPCA", archs.map(a => {
+    const sub = q.filter(r => r.archetype === a);
+    return { type:"scatter", mode:"markers", name:a, x:sub.map(r => r.PC1_Power), y:sub.map(r => r.PC2_Balance), text:sub.map(r => r.singer), marker:{color:archColors[a], size:7, opacity:0.65} };
+  }), {
+    margin:{t:15,b:45,l:45,r:15}, xaxis:{title:"PC1 (Overall Score Power)", zeroline:true, zerolinecolor:"#333"}, yaxis:{title:"PC2 (Vocal & CI Balance)", zeroline:true, zerolinecolor:"#333"},
+    legend:{orientation:"h", y:-0.24}
+  }, { responsive:true });
+
+  const avgVals = q.map(r => r.avg_relative_score).sort((a,b)=>a-b);
+  const relVals = q.map(r => r.total_relative_score).sort((a,b)=>a-b);
+  const medX = avgVals.length ? avgVals[Math.floor(avgVals.length/2)] : 7.5;
+  const medY = relVals.length ? relVals[Math.floor(relVals.length/2)] : 7.87;
+  const maxY = relVals.length ? relVals[relVals.length - 1] * 1.05 : 5000;
+  const maxX = avgVals.length ? avgVals[avgVals.length - 1] + 1 : 16;
+  const stars = new Set(["周華健","周杰倫","Taylor Swift","五月天","鄧紫棋","郭靜","YOASOBI","Ariana Grande","Ed Sheeran","Bruno Mars","GIMS","Drake"]);
+
+  const q2Traces = archs.map(a => {
+    const sub = q.filter(r => r.archetype === a);
+    return {
+      type:"scatter", mode:"markers", name:a,
+      x:sub.map(r => r.avg_relative_score), y:sub.map(r => r.total_relative_score),
+      text:sub.map(r => `${r.singer} (Avg: ${r.avg_relative_score}, Total: ${r.total_relative_score})`),
+      marker:{ color:archColors[a], size:sub.map(r => Math.min(20, Math.max(6, r.unique_songs*0.4 + 6))), opacity:0.65 }
+    };
+  });
+  const starPts = q.filter(r => stars.has(r.singer));
+  q2Traces.push({
+    type:"scatter", mode:"text", name:"Key Artists", showlegend:false,
+    x:starPts.map(r => r.avg_relative_score), y:starPts.map(r => r.total_relative_score),
+    text:starPts.map(r => `${r.singer} (${Math.round(r.total_relative_score)})`),
+    textposition:"top center", textfont:{size:10, color:"#111"}
+  });
+  Plotly.newPlot("chartQuadRel", q2Traces, {
+    margin:{t:20,b:45,l:65,r:15},
+    xaxis:{ title:`Average Relative Score (Median ${medX.toFixed(2)})`, range:[0, 15.5], dtick:2 },
+    yaxis:{
+      title:`Accumulated Relative Score (Log Scale, Median ${medY.toFixed(2)})`,
+      type:"log",
+      tickmode:"array",
+      tickvals:[1, 2, 5, 10, 20, 50, 100, 300, 1000, 3000, 5000],
+      ticktext:["1", "2", "5", "10", "20", "50", "100", "300", "1000", "3000", "5000"],
+      range:[Math.log10(0.3), Math.log10(10000)]
+    },
+    shapes:[
+      { type:"line", x0:medX, x1:medX, y0:0.3, y1:10000, line:{dash:"dash", color:"#333", width:1.2} },
+      { type:"line", x0:0, x1:15.5, y0:medY, y1:medY, line:{dash:"dash", color:"#333", width:1.2} }
+    ],
+    annotations:[
+      { xref:"paper", yref:"paper", x:0.99, y:0.98, xanchor:"right", yanchor:"top", text:"Q1: High Quality x High Impact", showarrow:false, bgcolor:"#FEE2E2", bordercolor:"#FCA5A5", font:{size:10, color:"#991B1B"} },
+      { xref:"paper", yref:"paper", x:0.01, y:0.98, xanchor:"left", yanchor:"top", text:"Q2: High Impact / Prolific", showarrow:false, bgcolor:"#DCFCE7", bordercolor:"#86EFAC", font:{size:10, color:"#166534"} },
+      { xref:"paper", yref:"paper", x:0.01, y:0.02, xanchor:"left", yanchor:"bottom", text:"Q3: Early / Low Impact", showarrow:false, bgcolor:"#FFEDD5", bordercolor:"#FDBA74", font:{size:10, color:"#9A3412"} },
+      { xref:"paper", yref:"paper", x:0.99, y:0.02, xanchor:"right", yanchor:"bottom", text:"Q4: High Quality / Rising", showarrow:false, bgcolor:"#DBEAFE", bordercolor:"#93C5FD", font:{size:10, color:"#1E40AF"} }
+    ],
+    legend:{ orientation:"h", y:-0.24 }
+  }, { responsive:true });
+}
+
+let T3_CI_KIND = "singer";
+function showCITab(kind, btn) {
+  T3_CI_KIND = kind;
+  document.querySelectorAll("#tab3 .subtabs button").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+  if (!T3_DATA) return;
+  const ct = T3_DATA.ci_tables;
+  if (kind === "singer") { renderTable("ciLeftTable", ct.top20_ci_singers); renderTable("ciRightTable", ct.top20_hist_singers); }
+  else if (kind === "song") { renderTable("ciLeftTable", ct.top20_ci_songs); renderTable("ciRightTable", ct.top20_hist_songs); }
+  else if (kind === "country") { renderTable("ciLeftTable", ct.top10_ci_countries); renderTable("ciRightTable", ct.top10_hist_countries); }
+  else { renderTable("ciLeftTable", ct.top10_ci_types); renderTable("ciRightTable", ct.top10_hist_types); }
+}
+
+function renderTab4() {
+  const aw = BOOT.awards;
+  renderTable("t4HofSingers", aw.hof_singers);
+  renderTable("t4HofSongs", aw.hof_songs);
+  renderTable("t4HofCand", aw.hof_candidates);
+  renderTable("t4AwardsAnnual", aw.annual_awards);
+  renderTable("t4AwardsNom", aw.nominees);
+  renderTable("t4AwardsMonthly", aw.monthly_champions);
+  renderTable("t4Special", [...aw.special_contribs, ...aw.special_awards]);
+  selectT4Period("2011/11-2015/8", document.querySelector("#t4PeriodTabs button"));
+}
+
+function selectT4Period(p, btn) {
+  T4_CURRENT_PERIOD = p;
+  document.querySelectorAll("#t4PeriodTabs button").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  const d = BOOT.awards.periods_5[p];
+  renderTable("t4P_singers", d.singers);
+  renderTable("t4P_songs", d.songs);
+  renderTable("t4P_types", d.types);
+  renderTable("t4P_countries", d.countries);
+}
+
+async function renderTab5() {
+  const duoMap = BOOT.duo_map || window.STANDALONE_DUO || {};
+  const expandSinger = (s) => (duoMap[s] && duoMap[s].length) ? duoMap[s] : [s];
+  const hasAny = c => MS_STATE[`t5_${c}`] && MS_STATE[`t5_${c}`].size > 0;
+  const match = (r, keys) => keys.every(k => {
+    if (!hasAny(k)) return true;
+    const sel = MS_STATE[`t5_${k}`];
+    if (k === "singer") return expandSinger(r.singer).some(m => sel.has(m));
+    return sel.has(r[k]);
+  });
+
+  const base = BOOT.summary.songs;
+  const cols = ["song", "singer", "country", "type"];
+  const nextOpts = {};
+  for (const tc of cols) {
+    const sub = base.filter(r => cols.every(oc => {
+      if (oc === tc || !hasAny(oc)) return true;
+      const sel = MS_STATE[`t5_${oc}`];
+      if (oc === "singer") return expandSinger(r.singer).some(m => sel.has(m));
+      return sel.has(r[oc]);
+    }));
+    if (tc === "singer") {
+      const sSet = new Set();
+      for (const r of sub) for (const m of expandSinger(r.singer)) sSet.add(m);
+      nextOpts[tc] = [...sSet].sort();
+    } else {
+      nextOpts[tc] = [...new Set(sub.map(r => r[tc]))].sort();
+    }
+  }
+  updateFilterOptions("t5", nextOpts, "renderTab5", cols);
+
+  const mStartEl = document.getElementById("t5_mStart");
+  const mEndEl = document.getElementById("t5_mEnd");
+  const mStart = mStartEl ? parseInt(mStartEl.value) : 1;
+  const mEnd = mEndEl ? parseInt(mEndEl.value) : BOOT.max_regular_month;
+  const isDefaultRange = (mStart <= 1 && mEnd >= BOOT.max_regular_month);
+
+  let sumData = null;
+  if (isDefaultRange && !hasAny("song") && !hasAny("singer") && !hasAny("country") && !hasAny("type")) {
+    sumData = BOOT.summary;
+  } else {
+    const f = readFilters("t5", true, cols);
+    sumData = await (await fetch(`${window.API_BASE || ""}/api/song-summary?${qs(f)}`)).json();
+  }
+
+  T5_UPPER_CACHE = sumData;
+  T5_LOWER_CACHE = { annual_competitiveness: sumData.annual_competitiveness || [] };
+  renderTable("t5Singers", sumData.singers);
+  renderTable("t5Songs", sumData.songs);
+  renderTable("t5Countries", sumData.countries);
+  renderTable("t5Types", sumData.types);
+  renderTable("t5TotalDetail", sumData.total_detail);
+  renderTable("t5AnnualComp", sumData.annual_competitiveness || [], ["Year", "Best Song", "Singer", "Rank #1 Relative Score", "Rank #10 Relative Score", "Top 10 Avg Relative Score"]);
+}
+
+let T5_UPPER_CACHE = null;
+let T5_LOWER_CACHE = null;
+
+function _exportCSV(filename, rows, colsOverride = null) {
+  if (!rows || !rows.length) { showToast("No data to export."); return; }
+  const cols = colsOverride || Object.keys(rows[0]);
+  const esc = v => {
+    const s = (v === null || v === undefined) ? "" : String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const lines = [cols.map(esc).join(","), ...rows.map(r => cols.map(c => esc(r[c])).join(","))];
+  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename.endsWith(".csv") ? filename : `${filename}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+async function downloadBlock(key) {
+  showToast("Preparing Excel export...");
+  try {
+    const apiBase = window.API_BASE || "";
+    if (key.startsWith("t1_") && !key.startsWith("t1_lower_")) {
+      const tm = document.getElementById("t1TargetMonth").value;
+      const d = await (await fetch(`${apiBase}/api/song-summary-lower?target_month=${tm}`)).json();
+      const map = { t1_songs_month: "top5_songs_month", t1_singers_year: "top5_singers_year", t1_rookies_year: "top5_rookies_year", t1_improved_year: "top5_improved_year", t1_types_year: "top5_types_year", t1_countries_year: "top5_countries_year", t1_songs_year: "top10_songs_year" };
+      return _exportCSV(`${key}_full`, d.upper_full[map[key]] || []);
+    }
+    if (key.startsWith("t1_lower_")) {
+      const tm = document.getElementById("t1TargetMonth").value;
+      const f = readFilters("t1");
+      f.month_end = Math.min(parseInt(f.month_end), parseInt(tm));
+      f.export_full = "1";
+      const d = await (await fetch(`${apiBase}/api/main-dashboard?target_month=${tm}&${qs(f)}`)).json();
+      const subKey = key.replace("t1_lower_", "");
+      return _exportCSV(`${key}_${T1_CURRENT_PERIOD}_full`, (d.lower_5p[T1_CURRENT_PERIOD] || {})[subKey] || []);
+    }
+    if (key.startsWith("t2_")) {
+      const f = readFilters("t2"); f.export_full = "1";
+      const d = await (await fetch(`${apiBase}/api/historical-trends?${qs(f)}`)).json();
+      if (key.startsWith("t2_pie_")) {
+        const pk = key === "t2_pie_lang" ? "language" : (key === "t2_pie_genre" ? "genre" : "country");
+        return _exportCSV(`${key}_full`, Object.entries(d.pies[pk] || {}).map(([k, v]) => ({ Category: k, Songs: v })));
+      }
+      if (key.startsWith("t2_bar_")) {
+        const bk = key === "t2_bar_rel" ? "rel" : (key === "t2_bar_feel" ? "feeling" : "virality");
+        return _exportCSV(`${key}_full`, (d.bars[bk] || []).map(r => ({ Item: String(r.label).replace(/<br>/g, " "), Value: r.value, Detail: r.hover || "" })));
+      }
+      const lk = key === "t2_line_songs" ? "songs_total" : (key === "t2_line_singers" ? "singers_inf" : (key === "t2_line_countries" ? "countries_inf" : "types_inf"));
+      const obj = d.lines[lk] || { x: [], series: [] };
+      const rows = obj.series.map(s => {
+        const row = { Name: s.name };
+        obj.x.forEach((m, idx) => { row[m] = s.y[idx]; });
+        return row;
+      });
+      return _exportCSV(`${key}_full`, rows);
+    }
+    if (key.startsWith("t3_")) {
+      const f = readFilters("t3"); f.export_full = "1";
+      const d = await (await fetch(`${apiBase}/api/advanced-stats?${qs(f)}`)).json();
+      if (key === "t3_genius_shock") return _exportCSV("t3_genius_shock_full", d.genius_shock || []);
+      if (key === "t3_shock_explain") return _exportCSV("t3_shock_explanations_full", d.shock_explanations || []);
+      if (key === "t3_ci_left" || key === "t3_ci_right") {
+        const side = key === "t3_ci_left" ? "ci" : "hist";
+        const kMap = { singer: `top20_${side}_singers`, song: `top20_${side}_songs`, country: `top10_${side}_countries`, type: `top10_${side}_types` };
+        return _exportCSV(`t3_${T3_CI_KIND}_${side}_full`, d.ci_tables[kMap[T3_CI_KIND]] || []);
+      }
+      if (key === "t3_km_overall") return _exportCSV("t3_km_overall_full", d.km_overall || []);
+      if (key === "t3_forecast" || key === "t3_bump") return _exportCSV(`${key}_full`, d.forecast || []);
+      if (key === "t3_12m_surv" || key === "t3_12m_score") {
+        const fld = key === "t3_12m_surv" ? "surv_12m" : "acc_score_12m";
+        const rows = (d.trajectories || []).map(t => {
+          const row = { Singer: t.singer, Song: t.song };
+          (t[fld] || []).forEach((v, i) => { row[`+${i+1}M`] = v; });
+          return row;
+        });
+        return _exportCSV(`${key}_full`, rows);
+      }
+      if (key === "t3_quad") return _exportCSV("t3_kmeans_quadrants_full", d.quadrants || []);
+    }
+    if (key.startsWith("t4_")) {
+      const aw = BOOT.awards;
+      const m4 = { t4_hof_singers: aw.hof_singers, t4_hof_songs: aw.hof_songs, t4_hof_cand: aw.hof_candidates, t4_awards_annual: aw.annual_awards, t4_awards_nom: aw.nominees, t4_awards_monthly: aw.monthly_champions, t4_special: [...aw.special_contribs, ...aw.special_awards] };
+      if (m4[key]) return _exportCSV(key, m4[key]);
+      const p4 = aw.periods_5[T4_CURRENT_PERIOD] || {};
+      const sk = key.replace("t4_p_", "");
+      return _exportCSV(`${key}_${T4_CURRENT_PERIOD}`, p4[sk] || []);
+    }
+    if (key.startsWith("t5_")) {
+      const su = T5_UPPER_CACHE || BOOT.summary;
+      const sl = T5_LOWER_CACHE || { upper_full: BOOT.summary.upper_full, annual_competitiveness: BOOT.summary.annual_competitiveness };
+      const m5 = { t5_singers: su.singers, t5_songs: su.songs, t5_countries: su.countries, t5_types: su.types, t5_total_detail: su.total_detail, t5_annual_comp: sl.annual_competitiveness };
+      if (m5[key]) return _exportCSV(key, m5[key]);
+      const uf = sl.upper_full || {};
+      const uMap = { t5_full_songs_month: uf.top5_songs_month, t5_full_singers_year: uf.top5_singers_year, t5_full_rookies_year: uf.top5_rookies_year, t5_full_improved_year: uf.top5_improved_year, t5_full_types_year: uf.top5_types_year, t5_full_countries_year: uf.top5_countries_year, t5_full_songs_year: uf.top10_songs_year };
+      return _exportCSV(key, uMap[key] || []);
+    }
+    if (key.startsWith("t6_")) {
+      if (key === "t6_line_singer_score" || key === "t6_line_acc_rel") {
+        const f = readFilters("t6", true, ["country","language","group","genre","singer"]);
+        f.export_full = "1";
+        const d = await (await fetch(`${apiBase}/api/supplementary-info?${qs(f)}`)).json();
+        const obj = (key === "t6_line_singer_score" ? d.line_singer_score : d.line_acc_rel) || { x: [], series: [] };
+        const rows = obj.series.map(s => {
+          const row = { Singer: s.name };
+          obj.x.forEach((m, idx) => { row[m] = s.y[idx] === null ? "" : s.y[idx]; });
+          return row;
+        });
+        return _exportCSV(`${key}_full`, rows);
+      }
+      if (key === "t6_song_info" && T6_DATA) {
+        const si = T6_DATA.song_info || {};
+        const rows = T6_SI_TAB === "main" ? si.main : (T6_SI_TAB === "app_year" ? si.by_app_year : si.by_rel_year);
+        return _exportCSV(`song_info_${T6_SI_TAB}`, rows || []);
+      }
+      if (key === "t6_year_dist" && T6_DATA) {
+        const yd = (T6_DATA.year_dist || {})[T6_YD_TAB] || {};
+        return _exportCSV(`year_dist_${T6_YD_TAB}_${T6_YD_MODE}`, yd[T6_YD_MODE] || []);
+      }
+    }
+  } catch (e) {
+    showToast("Export failed: " + e.message);
+  }
+}
+
+// =========================================================================
+// TAB 6: SUPPLEMENTARY INFORMATION
+// =========================================================================
+let T6_DATA = null;
+let T6_SI_TAB = "main";
+let T6_YD_TAB = "appearances_by_lang";
+let T6_YD_MODE = "counts";
+
+function downloadFullExcel(nameKey) {
+  if (window.STANDALONE_MODE) {
+    showToast("Direct .xlsx download requires the live server. Run launch_dashboard.bat and click Refresh Data, or use the CSV export buttons.");
+    return;
+  }
+  const url = `${window.API_BASE || ""}/api/download-file?name=${encodeURIComponent(nameKey)}`;
+  window.location.href = url;
+}
+
+async function refreshTab6() {
+  const f = readFilters("t6", true, ["country","language","group","genre","singer"]);
+  const topNEl = document.getElementById("t6_topN");
+  const topN = topNEl ? topNEl.value : "10";
+  f.top_n = topN;
+  document.querySelectorAll(".t6TopNLbl").forEach(el => { el.innerText = topN; });
+  const sqEl = document.getElementById("t6SongSearch");
+  if (sqEl && sqEl.value.trim()) f.song_search = sqEl.value.trim();
+
+  const d = await (await fetch(`${window.API_BASE || ""}/api/supplementary-info?${qs(f)}`)).json();
+  T6_DATA = d;
+  if (d.options) updateFilterOptions("t6", d.options, "refreshTab6", ["country","language","group","genre","singer"]);
+
+  const wl = document.getElementById("t6WindowLbl");
+  if (wl && d.window) wl.innerText = `${d.window.start_ym} – ${d.window.end_ym}`;
+
+  const plotT6Line = (id, obj, yTitle) => {
+    const safeObj = obj || { x: [], series: [] };
+    const traces = (safeObj.series || []).map(s => ({
+      type: "scatter", mode: "lines+markers",
+      name: s.name, x: safeObj.x, y: s.y,
+      marker: { size: 4 }, line: { width: 2 },
+      connectgaps: false
+    }));
+    Plotly.newPlot(id, traces, {
+      margin: { t: 15, b: 55, l: 55, r: 15 },
+      xaxis: { title: "Month", tickfont: { size: 9.5 }, tickangle: -30, nticks: 18 },
+      yaxis: { title: yTitle, automargin: true },
+      legend: { orientation: "h", y: -0.28, font: { size: 10 } },
+      hovermode: "x unified"
+    }, { responsive: true });
+  };
+  plotT6Line("t6LineSingerScore", d.line_singer_score, "Singer Score");
+  plotT6Line("t6LineAccRel", d.line_acc_rel, "Accumulative Related Score");
+
+  renderT6SongInfo();
+  renderT6YearDist();
+}
+
+function selectT6SongInfo(tab, btn) {
+  T6_SI_TAB = tab;
+  document.querySelectorAll("#t6SongInfoTabs button").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+  renderT6SongInfo();
+}
+
+function renderT6SongInfo() {
+  if (!T6_DATA || !T6_DATA.song_info) return;
+  const si = T6_DATA.song_info;
+  const chartWrap = document.getElementById("t6SongInfoChartWrap");
+  if (T6_SI_TAB === "main") {
+    chartWrap.style.display = "none";
+    renderTable("t6SongInfoTable", si.main || []);
+  } else if (T6_SI_TAB === "app_year") {
+    const rows = si.by_app_year || [];
+    renderTable("t6SongInfoTable", rows);
+    chartWrap.style.display = rows.length ? "block" : "none";
+    if (rows.length) {
+      Plotly.newPlot("t6SongInfoChart", [
+        { type: "bar", name: "Total Virality (傳唱)", x: rows.map(r => r["年分"]), y: rows.map(r => r["傳唱"]), marker: { color: "rgba(37,99,235,0.65)" } },
+        { type: "scatter", mode: "lines+markers", name: "Avg Total Score (總分)", x: rows.map(r => r["年分"]), y: rows.map(r => r["總分"]), yaxis: "y2", line: { color: "#dc2626", width: 2.5 } }
+      ], {
+        margin: { t: 15, b: 35, l: 55, r: 55 },
+        xaxis: { title: "Appearance Year (年分)" },
+        yaxis: { title: "Total Virality" },
+        yaxis2: { title: "Avg Total Score", overlaying: "y", side: "right" },
+        legend: { orientation: "h", y: 1.15 }
+      }, { responsive: true });
+    }
+  } else {
+    const rows = si.by_rel_year || [];
+    renderTable("t6SongInfoTable", rows);
+    chartWrap.style.display = rows.length ? "block" : "none";
+    if (rows.length) {
+      const sorted = rows.slice().sort((a, b) => Number(a["年分"]) - Number(b["年分"]));
+      Plotly.newPlot("t6SongInfoChart", [{
+        type: "bar", name: "Songs Released",
+        x: sorted.map(r => r["年分"]), y: sorted.map(r => r["歌曲數"]),
+        marker: { color: "#0d9488" }
+      }], {
+        margin: { t: 15, b: 35, l: 55, r: 20 },
+        xaxis: { title: "Release Year (發行年分)" },
+        yaxis: { title: "Song Count (歌曲數)" }
+      }, { responsive: true });
+    }
+  }
+}
+
+function selectT6YearDist(tab, btn) {
+  T6_YD_TAB = tab;
+  document.querySelectorAll("#t6YdTabs button").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+  renderT6YearDist();
+}
+
+function selectT6YdMode(mode, btn) {
+  T6_YD_MODE = mode;
+  document.querySelectorAll("#t6YdModeTabs button").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+  renderT6YearDist();
+}
+
+function renderT6YearDist() {
+  if (!T6_DATA || !T6_DATA.year_dist) return;
+  const block = T6_DATA.year_dist[T6_YD_TAB];
+  if (!block) return;
+  const rows = block[T6_YD_MODE] || [];
+  const cats = block.categories || [];
+  renderTable("t6YdTable", rows);
+  const yrRows = rows.filter(r => r["年分"] !== "總和" && r["年分"] !== "Total");
+  const traces = cats.map(cat => ({
+    type: "bar", name: cat,
+    x: yrRows.map(r => String(r["年分"])),
+    y: yrRows.map(r => Number(r[cat] || 0)),
+  }));
+  Plotly.newPlot("t6YdChart", traces, {
+    barmode: "stack",
+    margin: { t: 15, b: 40, l: 55, r: 15 },
+    xaxis: { title: "Year (年分)" },
+    yaxis: { title: T6_YD_MODE === "pcts" ? "Percentage (%)" : "Count" },
+    legend: { orientation: "h", y: -0.25, font: { size: 10 } }
+  }, { responsive: true });
+}
+
+window.addEventListener("DOMContentLoaded", initDashboard);
+</script>
+</body>
+</html>
