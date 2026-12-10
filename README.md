@@ -2,7 +2,9 @@
 
 A 15-year (2011–2026) longitudinal music evaluation, relational database, statistical modeling, and interactive analytics dashboard covering **2,200+ songs**, **4,270+ monthly appearance records**, and **five weighted quality dimensions** (*Singer 15%*, *Lyrics 10%*, *Melody 15%*, *Memory 20%*, *Feeling 40%*).
 
-> **Live Public Dashboard**: Open `index.html` (which redirects to `dashboard_public.html`) on GitHub Pages, or double-click `dashboard_public.html` locally — it is 100% self-contained and interactive offline with all 6 public tabs.
+> **Live Public Dashboard**: [**Open Interactive Dashboard (GitHub Pages)**](https://hungyanglu.github.io/Personal-Songlist-System-Design/dashboard_public.html)  
+> Direct URL: https://hungyanglu.github.io/Personal-Songlist-System-Design/dashboard_public.html  
+> *(100% self-contained with all 6 public interactive tabs — you can also download `dashboard_public.html` and double-click it offline.)*
 
 ---
 
@@ -107,7 +109,7 @@ Layer 6: Public Analytics Dashboard (Tabs 1–6)
 ## 4. Quick Start
 
 ### Option A — View Directly (No Setup Required)
-- **GitHub Pages**: Open `index.html` (auto-redirects to `dashboard_public.html`).
+- **Live GitHub Pages Dashboard**: https://hungyanglu.github.io/Personal-Songlist-System-Design/dashboard_public.html *(or visit the root URL `index.html`, which auto-redirects to `dashboard_public.html`)*
 - **Offline**: Download `dashboard_public.html` and double-click to open in Chrome, Edge, Firefox, or Safari.
 
 ### Option B — Run the Local Read-Only Web Server
