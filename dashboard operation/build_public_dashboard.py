@@ -19,6 +19,8 @@ Strictly EXCLUDES:
 Safe for public GitHub Pages deployment (e.g., rename/redirect index.html -> dashboard_public.html).
 """
 
+import base64
+import gzip
 import json
 import math
 import os
@@ -177,27 +179,64 @@ def main():
         m_shim.group(1),
         flags=re.S,
     )
+    public_shim = public_shim.replace(
+        "window.fetch = async function(url, opts) {",
+        "window.fetch = async function(url, opts) {\n    if (window.__STANDALONE_READY) await window.__STANDALONE_READY;",
+        1,
+    )
+
+    # Bundle and gzip-compress all embedded JSON payloads (100% lossless, shrinks ~22 MB JSON to ~2-3 MB)
+    payload_bundle = {
+        "STANDALONE_BOOT": boot,
+        "STANDALONE_MAIN": main_by_month,
+        "STANDALONE_T2": t2_default,
+        "STANDALONE_T3": t3_default,
+        "STANDALONE_T6": t6_default,
+        "STANDALONE_MD": md_compact,
+        "STANDALONE_RAW": raw_rows,
+        "STANDALONE_DUO": duo_map,
+        "STANDALONE_CI": all_ci,
+        "STANDALONE_TRAJ": {f"{k[0]}||{k[1]}||{k[2]}": [v["surv_12m"], v["acc_score_12m"]] for k, v in eng.pit_traj.items()},
+    }
+    raw_json_bytes = json.dumps(
+        payload_bundle, ensure_ascii=False, allow_nan=False, separators=(",", ":"), default=str
+    ).encode("utf-8")
+    gz_b64 = base64.b64encode(gzip.compress(raw_json_bytes, compresslevel=9)).decode("ascii")
+    print(f"[INFO] Embedded JSON compressed: {len(raw_json_bytes)/1e6:.2f} MB -> {len(gz_b64)/1e6:.2f} MB (gzip+base64)")
+
+    decompress_loader = """
+window.STANDALONE_MODE = true;
+window.PUBLIC_MODE = true;
+window.__STANDALONE_READY = (async () => {
+  const b64 = document.getElementById("standalone-gz-data").textContent.trim();
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const ds = new DecompressionStream("gzip");
+  const stream = new Blob([bytes]).stream().pipeThrough(ds);
+  const text = await new Response(stream).text();
+  const data = JSON.parse(text);
+  Object.assign(window, data);
+  document.getElementById("standalone-gz-data").remove();
+})();
+"""
 
     inline_data_script = (
-        "<script>"
+        '<script id="standalone-gz-data" type="application/octet-stream">'
+        + gz_b64
+        + "</script>\n<script>"
         + plotly_js
-        + "\nwindow.STANDALONE_MODE = true;"
-        + "\nwindow.PUBLIC_MODE = true;"
-        + "\nwindow.STANDALONE_BOOT = " + json.dumps(boot, ensure_ascii=False, allow_nan=False, default=str) + ";"
-        + "\nwindow.STANDALONE_MAIN = " + json.dumps(main_by_month, ensure_ascii=False, allow_nan=False, default=str) + ";"
-        + "\nwindow.STANDALONE_T2 = " + json.dumps(t2_default, ensure_ascii=False, allow_nan=False, default=str) + ";"
-        + "\nwindow.STANDALONE_T3 = " + json.dumps(t3_default, ensure_ascii=False, allow_nan=False, default=str) + ";"
-        + "\nwindow.STANDALONE_T6 = " + json.dumps(t6_default, ensure_ascii=False, allow_nan=False, default=str) + ";"
-        + "\nwindow.STANDALONE_MD = " + json.dumps(md_compact, ensure_ascii=False, allow_nan=False, default=str) + ";"
-        + "\nwindow.STANDALONE_RAW = " + json.dumps(raw_rows, ensure_ascii=False, allow_nan=False, default=str) + ";"
-        + "\nwindow.STANDALONE_DUO = " + json.dumps(duo_map, ensure_ascii=False, allow_nan=False, default=str) + ";"
-        + "\nwindow.STANDALONE_CI = " + json.dumps(all_ci, ensure_ascii=False, allow_nan=False, default=str) + ";"
-        + "\nwindow.STANDALONE_TRAJ = " + json.dumps({f"{k[0]}||{k[1]}||{k[2]}": [v["surv_12m"], v["acc_score_12m"]] for k, v in eng.pit_traj.items()}, ensure_ascii=False, allow_nan=False, default=str) + ";"
+        + "\n"
+        + decompress_loader
         + "\n</script>"
     )
 
     html = html.replace('<script src="/plotly.min.js"></script>', inline_data_script)
     html = html.replace("let BOOT = null;", public_shim + "\nlet BOOT = null;")
+    html = html.replace(
+        'window.addEventListener("DOMContentLoaded", initDashboard);',
+        'window.addEventListener("DOMContentLoaded", async () => { if (window.__STANDALONE_READY) await window.__STANDALONE_READY; await initDashboard(); });',
+    )
 
     out_file = "dashboard_public.html"
     with open(out_file, "w", encoding="utf-8") as f:
